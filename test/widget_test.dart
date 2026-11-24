@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_module/app/app_router.dart';
 import 'package:flutter_module/bridge/network_bridge.dart';
 import 'package:flutter_module/core/device_page_params.dart';
 import 'package:flutter_module/core/device_page_scope.dart';
 import 'package:flutter_module/features/demo/device_api_test_page.dart';
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:flutter_module/features/demo/flutter_demo_page.dart';
+import 'package:flutter_module/features/feedback/feedback_controller.dart';
+import 'package:flutter_module/features/feedback/feedback_page.dart';
+import 'package:flutter_module/l10n/generated/app_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -101,4 +107,170 @@ void main() {
     expect(find.text('Source: native'), findsOneWidget);
     expect(find.text('Open Unknown Flutter Page'), findsOneWidget);
   });
+
+  testWidgets('route ready is sent once per route, with canonical names', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.example.flutter_module/native_bridge');
+    final ready = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'onFlutterRouteReady');
+      ready.add((call.arguments as Map)['route']);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        home: const Scaffold(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        onGenerateRoute: (settings) =>
+            AppRouter.routeFactory(settings, false, null),
+      ),
+    );
+
+    unawaited(navigator.currentState!.pushNamed<void>('portInfo'));
+    await tester.pumpAndSettle();
+    expect(ready, [AppRoutes.flutterDemo]);
+    unawaited(navigator.currentState!.pushNamed<void>('portSettings'));
+    await tester.pumpAndSettle();
+    expect(ready, [AppRoutes.flutterDemo, AppRoutes.deviceApiTest]);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Flutter Demo'), findsOneWidget);
+    expect(ready, hasLength(2));
+
+    unawaited(navigator.currentState!.pushNamed<void>('missing-route'));
+    await tester.pumpAndSettle();
+    expect(find.text('No page for route: missing-route'), findsOneWidget);
+    expect(ready, hasLength(2));
+    navigator.currentState!.pop();
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    unawaited(navigator.currentState!.pushNamed<void>('portInfo'));
+    await tester.pumpAndSettle();
+    expect(ready, [
+      AppRoutes.flutterDemo,
+      AppRoutes.deviceApiTest,
+      AppRoutes.flutterDemo,
+    ]);
+    unawaited(navigator.currentState!.pushNamed<void>(AppRoutes.feedback));
+    await tester.pumpAndSettle();
+    expect(find.byType(FeedbackPage), findsOneWidget);
+    expect(ready.last, AppRoutes.feedback);
+    expect(ready, hasLength(4));
+  });
+
+  testWidgets('feedback form enables submit and resets after submission', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        locale: Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: FeedbackPage(),
+      ),
+    );
+    final strings = AppLocalizations.of(
+      tester.element(find.byType(FeedbackPage)),
+    )!;
+    final submit = find.widgetWithText(FilledButton, strings.feedbackSubmit);
+    final feedback = find.byType(TextField).first;
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    await tester.tap(find.widgetWithText(OutlinedButton, '3'));
+    await tester.enterText(feedback, '  ');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    await tester.enterText(feedback, 'Example feedback');
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pump();
+    expect(tester.widget<TextField>(feedback).controller!.text, isEmpty);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    expect(find.text(strings.feedbackSubmitted), findsOneWidget);
+  });
+
+  test('feedback restores, deduplicates and resets attachments', () async {
+    final picker = _FeedbackPicker();
+    final controller = FeedbackController(picker: picker);
+    addTearDown(controller.dispose);
+    final recovered = Completer<LostDataResponse>();
+    picker.recover = () => recovered.future;
+    picker.pick = () async => [XFile('video.mp4'), XFile('photo.jpg')];
+    controller.selectRating(4);
+    final restore = controller.restoreAttachments();
+    expect(controller.loadingMedia, isTrue);
+    expect(controller.canSubmit('Feedback'), isFalse);
+    await controller.pickAttachments();
+    expect(picker.pickCalls, 0);
+    recovered.complete(LostDataResponse(files: [XFile('photo.jpg')]));
+    expect(await restore, isNull);
+    expect(await controller.pickAttachments(), isNull);
+    expect(controller.attachments.map((file) => file.path), [
+      'photo.jpg',
+      'video.mp4',
+    ]);
+    picker.pick = () async => [];
+    await controller.pickAttachments();
+    expect(controller.attachments, hasLength(2));
+    controller.removeAttachment(controller.attachments.last);
+    expect(controller.attachments, hasLength(1));
+    expect(controller.submit('   '), isFalse);
+    expect(controller.submit('Feedback'), isTrue);
+    expect(controller.attachments, isEmpty);
+    expect(controller.rating, isNull);
+  });
+
+  test(
+    'feedback maps media failures and ignores completion after disposal',
+    () async {
+      final picker = _FeedbackPicker();
+      final controller = FeedbackController(picker: picker);
+      picker.recover = () async =>
+          LostDataResponse(exception: PlatformException(code: 'read_error'));
+      expect(
+        await controller.restoreAttachments(),
+        FeedbackMediaError.readFailed,
+      );
+      expect(controller.loadingMedia, isFalse);
+      picker.pick = () async => throw MissingPluginException();
+      expect(
+        await controller.pickAttachments(),
+        FeedbackMediaError.galleryUnavailable,
+      );
+
+      final pending = Completer<List<XFile>>();
+      picker.pick = () => pending.future;
+      final result = controller.pickAttachments();
+      controller.dispose();
+      pending.complete([XFile('late.jpg')]);
+      expect(await result, isNull);
+      expect(controller.attachments, isEmpty);
+    },
+  );
+}
+
+class _FeedbackPicker extends ImagePicker {
+  late Future<LostDataResponse> Function() recover;
+  late Future<List<XFile>> Function() pick;
+  int pickCalls = 0;
+
+  @override
+  Future<LostDataResponse> retrieveLostData() => recover();
+
+  @override
+  Future<List<XFile>> pickMultipleMedia({
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    int? limit,
+    bool requestFullMetadata = true,
+  }) {
+    pickCalls++;
+    return pick();
+  }
 }

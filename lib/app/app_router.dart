@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_boost/flutter_boost.dart';
 
+import '../bridge/native_bridge.dart';
 import '../common/pages/unknown_route_page.dart';
 import '../core/device_page_params.dart';
 import '../core/device_page_scope.dart';
@@ -38,17 +41,26 @@ class AppRouter {
       );
     },
     AppRoutes.feedback: (settings, isContainerPage, uniqueId) {
-      return _materialRoute(settings, (_) => const FeedbackPage());
+      return _materialRoute(
+        settings,
+        (_) => const FeedbackPage(),
+        readyRoute: AppRoutes.feedback,
+      );
     },
     AppRoutes.flutterDemo: (settings, isContainerPage, uniqueId) {
       final Map<String, dynamic> params = _argumentsAsMap(settings.arguments);
       return _materialRoute(
         settings,
         (_) => FlutterDemoPage(source: params['source'] as String? ?? 'native'),
+        readyRoute: AppRoutes.flutterDemo,
       );
     },
     AppRoutes.deviceApiTest: (settings, isContainerPage, uniqueId) {
-      return _materialRoute(settings, (_) => const DeviceApiTestPage());
+      return _materialRoute(
+        settings,
+        (_) => const DeviceApiTestPage(),
+        readyRoute: AppRoutes.deviceApiTest,
+      );
     },
   };
 
@@ -90,17 +102,44 @@ class AppRouter {
 
   static MaterialPageRoute<dynamic> _materialRoute(
     RouteSettings settings,
-    WidgetBuilder builder,
-  ) {
+    WidgetBuilder builder, {
+    String? readyRoute,
+  }) {
     final device = DevicePageParams.fromRouteArguments(settings.arguments);
     return MaterialPageRoute<dynamic>(
       settings: settings,
-      builder: device == null
-          ? builder
-          : (_) => DevicePageScope(
-              device: device,
-              child: Builder(builder: builder),
-            ),
+      builder: (context) {
+        Widget page = Builder(builder: builder);
+        if (readyRoute != null) {
+          page = _RouteReady(routeName: readyRoute, child: page);
+        }
+        if (device != null) {
+          page = DevicePageScope(device: device, child: page);
+        }
+        return page;
+      },
     );
   }
+}
+
+class _RouteReady extends StatefulWidget {
+  const _RouteReady({required this.routeName, required this.child});
+
+  final String routeName;
+  final Widget child;
+
+  @override
+  State<_RouteReady> createState() => _RouteReadyState();
+}
+
+class _RouteReadyState extends State<_RouteReady> {
+  @override
+  void initState() {
+    super.initState();
+    // 只在当前路由实例首次挂载时通知宿主。
+    unawaited(NativeBridge.sendRouteReady(widget.routeName));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

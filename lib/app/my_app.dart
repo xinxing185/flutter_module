@@ -30,6 +30,12 @@ class _MyAppState extends State<MyApp> {
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
     ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
         ...const PageTransitionsTheme().builders,
@@ -66,10 +72,7 @@ class _MyAppState extends State<MyApp> {
     } on MissingPluginException {
       // 兼容未接入配置协议的宿主，使用 Flutter 平台默认值。
     } on PlatformException catch (error) {
-      // 旧版 iOS 示例用错误码 22 表示未实现的方法。
-      if (error.code != '22') {
-        debugPrint('getHostUiConfig failed: ${error.code}');
-      }
+      debugPrint('getHostUiConfig failed: ${error.code}');
     }
   }
 

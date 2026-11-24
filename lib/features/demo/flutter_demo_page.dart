@@ -7,47 +7,25 @@ import '../../core/app_navigator.dart';
 import '../../core/device_page_params.dart';
 import '../../core/device_page_scope.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../widget/app_page_scaffold.dart';
 
-class FlutterDemoPage extends StatefulWidget {
+class FlutterDemoPage extends StatelessWidget {
   const FlutterDemoPage({super.key, required this.source});
 
   final String source;
 
   @override
-  State<FlutterDemoPage> createState() => _FlutterDemoPageState();
-}
-
-class _FlutterDemoPageState extends State<FlutterDemoPage> {
-  Future<void> _handleBackPressed() async {
-    await AppNavigator.pop(context);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    NativeBridge.sendRouteReady(AppRoutes.flutterDemo);
-  }
-
-  @override
   Widget build(BuildContext context) {
     final device = DevicePageScope.maybeOf(context);
     final isAndroid = defaultTargetPlatform == TargetPlatform.android;
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios),
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: _handleBackPressed,
-        ),
-        centerTitle: true,
-        title: const Text('Flutter Demo'),
-      ),
+    return AppPageScaffold(
+      title: const Text('Flutter Demo'),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Source: ${widget.source}'),
+            Text('Source: $source'),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () => AppNavigator.push(AppRoutes.deviceApiTest),

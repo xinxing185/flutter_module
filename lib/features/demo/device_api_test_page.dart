@@ -3,12 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app/app_router.dart';
-import '../../bridge/native_bridge.dart';
 import '../../bridge/network_bridge.dart';
-import '../../core/app_navigator.dart';
 import '../../core/device_page_params.dart';
 import '../../core/device_page_scope.dart';
+import '../../widget/app_page_scaffold.dart';
 
 class DeviceApiTestPage extends StatefulWidget {
   const DeviceApiTestPage({super.key});
@@ -21,12 +19,6 @@ class _DeviceApiTestPageState extends State<DeviceApiTestPage> {
   final _methodController = TextEditingController(text: 'mesh.get_clients');
   DevicePageParams? _device;
   Future<String>? _response;
-
-  @override
-  void initState() {
-    super.initState();
-    NativeBridge.sendRouteReady(AppRoutes.deviceApiTest);
-  }
 
   @override
   void didChangeDependencies() {
@@ -70,12 +62,8 @@ class _DeviceApiTestPageState extends State<DeviceApiTestPage> {
   @override
   Widget build(BuildContext context) {
     final device = _device;
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: () => AppNavigator.pop(context)),
-        centerTitle: true,
-        title: const Text('Device API Test'),
-      ),
+    return AppPageScaffold(
+      title: const Text('Device API Test'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
