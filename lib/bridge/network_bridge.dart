@@ -3,13 +3,43 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import '../core/device_page_params.dart';
 
+class DeviceRequestTarget {
+  const DeviceRequestTarget({
+    this.deviceId,
+    this.cloudId,
+    this.deviceMode,
+    this.messageBySystem,
+  });
+
+  factory DeviceRequestTarget.fromPageParams(DevicePageParams device) {
+    return DeviceRequestTarget(
+      deviceId: device.deviceId,
+      cloudId: device.cloudId,
+      deviceMode: device.deviceMode,
+      messageBySystem: device.messageBySystem,
+    );
+  }
+
+  final String? deviceId;
+  final String? cloudId;
+  final int? deviceMode;
+  final bool? messageBySystem;
+
+  Map<String, Object?> toMap() => {
+    if (deviceId != null) 'device_id': deviceId,
+    if (cloudId != null) 'device_cloud_id': cloudId,
+    if (deviceMode != null) 'device_mode': deviceMode,
+    if (messageBySystem != null) 'device_msg_though_by_sys': messageBySystem,
+  };
+}
+
 class NetworkBridge {
   NetworkBridge._();
 
-  static const _channel = MethodChannel('cudy.network');
+  static const _channel = MethodChannel('com.cudy.cloud/network');
 
   static Future<Object?> deviceRequest({
-    required DevicePageParams device,
+    required DeviceRequestTarget device,
     required String method,
     List<Object?>? params,
   }) {

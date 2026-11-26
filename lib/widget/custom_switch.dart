@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../app/app_colors.dart';
+
 class CustomImageSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -7,6 +9,7 @@ class CustomImageSwitch extends StatelessWidget {
   final String inactiveImage;
 
   const CustomImageSwitch({
+    super.key,
     required this.value,
     required this.onChanged,
     required this.activeImage,
@@ -22,7 +25,9 @@ class CustomImageSwitch extends StatelessWidget {
         width: 48,
         height: 28,
         decoration: BoxDecoration(
-          color: value ? Colors.blue : Color(0xFFDCDFE4),
+          color: value
+              ? AppColors.brandPrimary
+              : AppColors.imageSwitchInactiveTrack,
           borderRadius: BorderRadius.circular(30),
         ),
         child: Align(

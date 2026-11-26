@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../app/app_router.dart';
 import '../core/app_navigator.dart';
 
 typedef HostUiConfig = ({
@@ -15,7 +14,7 @@ class NativeBridge {
   NativeBridge._();
 
   static const MethodChannel _channel = MethodChannel(
-    'com.example.flutter_module/native_bridge',
+    'com.cudy.cloud/native_bridge',
   );
 
   static Future<void> init() {
@@ -54,7 +53,13 @@ class NativeBridge {
         final Map<String, dynamic> args = call.arguments is Map
             ? Map<String, dynamic>.from(call.arguments as Map)
             : <String, dynamic>{};
-        final String route = args['route'] as String? ?? AppRoutes.flutterDemo;
+        final route = args['route'];
+        if (route is! String || route.trim().isEmpty) {
+          throw PlatformException(
+            code: 'INVALID_ARGUMENT',
+            message: 'openFlutterRoute requires a non-empty route name.',
+          );
+        }
         final bool withContainer = args['withContainer'] as bool? ?? false;
         final Map<String, dynamic> params = args['params'] is Map
             ? Map<String, dynamic>.from(args['params'] as Map)

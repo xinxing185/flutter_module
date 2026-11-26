@@ -26,7 +26,7 @@ public struct HostUiConfig {
 
 final class NativeBridgePlugin {
     func register(on messenger: FlutterBinaryMessenger, readHostUiConfig: @escaping () -> HostUiConfig) {
-        let channel = FlutterMethodChannel(name: "com.example.flutter_module/native_bridge",
+        let channel = FlutterMethodChannel(name: "com.cudy.cloud/native_bridge",
                                            binaryMessenger: messenger)
         channel.setMethodCallHandler { call, reply in
             switch call.method {

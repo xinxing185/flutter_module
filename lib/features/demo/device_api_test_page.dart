@@ -50,7 +50,7 @@ class _DeviceApiTestPageState extends State<DeviceApiTestPage> {
         : null;
     try {
       final result = await NetworkBridge.deviceRequest(
-        device: device,
+        device: DeviceRequestTarget.fromPageParams(device),
         method: method,
       );
       return const JsonEncoder.withIndent('  ').convert(result);

@@ -17,7 +17,7 @@ UIKit 首页保留三个测试入口。
 - **Device API Test** 打开 `deviceApiTest`，与 Flutter Demo 共用模拟设备。可输入任意非空 method 并点 Run。iOS 模拟响应会返回设备 ID、版本和递增的 uptime。
 - **Suggestions & Feedback** 打开 `feedback`，用于测试建议与反馈页。
 
-`NetworkPlugin` 在 FlutterBoost 使用的引擎上处理 `cudy.network`，支持 `deviceRequest` 和 `cloudRequest/device/list`，返回 JSON 字符串。可用 Xcode 的 Product → Test 验证原生详情往返、自定义 method 和反馈入口。
+`NetworkPlugin` 在 FlutterBoost 使用的引擎上处理 `com.cudy.cloud/network`，支持 `deviceRequest` 和 `cloudRequest/device/list`，返回 JSON 字符串。可用 Xcode 的 Product → Test 验证原生详情往返、自定义 method 和反馈入口。
 
 `NativeBridgePlugin` 处理 `getHostUiConfig` 和 `onFlutterRouteReady`。MockHost 从首选语言和当前可见页面的 trait 读取语言、高对比度及颜色模式。字号由 Flutter 继续跟随系统 Dynamic Type。
 

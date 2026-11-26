@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_boost/flutter_boost.dart';
@@ -6,6 +8,7 @@ import '../bridge/native_bridge.dart';
 import '../core/app_lifecycle_observer.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'app_router.dart';
+import 'app_theme.dart';
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key});
@@ -15,35 +18,6 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  // 对齐 Android 宿主的 blue_btn 和 gray_f5f6。
-  static const _mainBlue = Color(0xFF008CFF);
-  static const _pageBackground = Color(0xFFF5F6FA);
-  static final _theme = ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: _mainBlue,
-      primary: _mainBlue,
-      onPrimary: Colors.white,
-    ),
-    scaffoldBackgroundColor: _pageBackground,
-    appBarTheme: const AppBarThemeData(
-      backgroundColor: _pageBackground,
-      surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: 0,
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    ),
-    pageTransitionsTheme: PageTransitionsTheme(
-      builders: {
-        ...const PageTransitionsTheme().builders,
-        TargetPlatform.android: const _AndroidPageTransitionsBuilder(),
-      },
-    ),
-  );
-
   late final AppLifecycleObserver _observer;
   HostUiConfig? _hostConfig;
   int _requestId = 0;
@@ -53,6 +27,7 @@ class _MyAppState extends State<MyApp> {
     super.initState();
     _observer = AppLifecycleObserver(onVisible: _refreshHostConfig);
     PageVisibilityBinding.instance.addGlobalObserver(_observer);
+    unawaited(_refreshHostConfig());
   }
 
   @override
@@ -95,16 +70,22 @@ class _MyAppState extends State<MyApp> {
 
   Widget _appBuilder(Widget home) {
     final config = _hostConfig;
+    final hostHighContrast = config?.highContrast;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: _theme,
+      theme: hostHighContrast == true
+          ? AppTheme.highContrastLight
+          : AppTheme.light,
+      highContrastTheme: hostHighContrast == false
+          ? AppTheme.light
+          : AppTheme.highContrastLight,
       locale: _hostLocale(config?.localeTag),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      // TODO(theme): 当前暂不支持暗黑模式，后续接入 darkTheme 时再处理 colorMode == 'dark'。
       themeMode: config?.colorMode == 'light'
           ? ThemeMode.light
           : ThemeMode.system,
-      home: home,
       builder: (context, _) {
         final media = MediaQuery.of(context);
         final scale = config?.fontScale;
@@ -113,7 +94,7 @@ class _MyAppState extends State<MyApp> {
             textScaler: scale == null
                 ? media.textScaler
                 : TextScaler.linear(scale),
-            highContrast: config?.highContrast ?? media.highContrast,
+            highContrast: hostHighContrast ?? media.highContrast,
           ),
           child: home,
         );
@@ -126,31 +107,7 @@ class _MyAppState extends State<MyApp> {
     return FlutterBoostApp(
       AppRouter.routeFactory,
       appBuilder: _appBuilder,
-      initialRoute: AppRoutes.flutterDemo,
-    );
-  }
-}
-
-/// 容器内页面向右退出，下面一页保持原位，与 Android 宿主风格一致。
-class _AndroidPageTransitionsBuilder extends PageTransitionsBuilder {
-  const _AndroidPageTransitionsBuilder();
-
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    return SlideTransition(
-      position: animation.drive(
-        Tween(
-          begin: const Offset(1, 0),
-          end: Offset.zero,
-        ).chain(CurveTween(curve: Curves.easeOutQuad)),
-      ),
-      child: child,
+      initialRoute: AppRoutes.root,
     );
   }
 }

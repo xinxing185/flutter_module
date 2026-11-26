@@ -28,7 +28,6 @@ class FeedbackTextInput extends StatelessWidget {
       children: [
         TextField(
           controller: controller,
-          style: TextStyle(color: theme.colorScheme.onSurface),
           minLines: 5,
           maxLines: 5,
           maxLength: maxLength,
@@ -75,11 +74,14 @@ class FeedbackRating extends StatelessWidget {
   final int? value;
   final ValueChanged<int> onChanged;
 
+  static const _selectedBackground = Color(0xFFD1E9FF);
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final highContrast = MediaQuery.highContrastOf(context);
-    final controlBorder = _controlBorder(context);
+    final selectedForeground = highContrast ? colors.onSurface : colors.primary;
+    final border = _controlBorder(colors, highContrast: highContrast);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -91,14 +93,14 @@ class FeedbackRating extends StatelessWidget {
               onPressed: () => onChanged(score),
               style: OutlinedButton.styleFrom(
                 backgroundColor: value == score
-                    ? colors.primaryContainer
+                    ? _selectedBackground
                     : colors.surfaceContainerLow,
-                foregroundColor: value == score && !highContrast
-                    ? colors.primary
+                foregroundColor: value == score
+                    ? selectedForeground
                     : colors.onSurfaceVariant,
                 side: value == score
                     ? BorderSide(color: colors.primary)
-                    : controlBorder,
+                    : border,
                 minimumSize: const Size(48, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 shape: RoundedRectangleBorder(
@@ -136,6 +138,10 @@ class FeedbackAttachments extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final colors = Theme.of(context).colorScheme;
+    final border = _controlBorder(
+      colors,
+      highContrast: MediaQuery.highContrastOf(context),
+    );
     return Wrap(
       spacing: 4,
       runSpacing: 4,
@@ -151,7 +157,7 @@ class FeedbackAttachments extends StatelessWidget {
                 backgroundColor: colors.surfaceContainerLow,
                 disabledBackgroundColor: colors.surfaceContainerLow,
                 foregroundColor: colors.onSurfaceVariant,
-                side: _controlBorder(context),
+                side: border,
                 shape: const RoundedRectangleBorder(
                   borderRadius: _borderRadius,
                 ),
@@ -236,8 +242,6 @@ class FeedbackAttachments extends StatelessWidget {
   }
 }
 
-BorderSide _controlBorder(BuildContext context) {
-  return MediaQuery.highContrastOf(context)
-      ? BorderSide(color: Theme.of(context).colorScheme.onSurface)
-      : BorderSide.none;
+BorderSide _controlBorder(ColorScheme colors, {required bool highContrast}) {
+  return highContrast ? BorderSide(color: colors.onSurface) : BorderSide.none;
 }

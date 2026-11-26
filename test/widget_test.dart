@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_module/app/app_router.dart';
+import 'package:flutter_module/app/app_theme.dart';
 import 'package:flutter_module/bridge/network_bridge.dart';
+import 'package:flutter_module/core/app_navigator.dart';
 import 'package:flutter_module/core/device_page_params.dart';
 import 'package:flutter_module/core/device_page_scope.dart';
 import 'package:flutter_module/features/demo/device_api_test_page.dart';
@@ -16,10 +18,30 @@ import 'package:image_picker/image_picker.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('app theme shares surfaces, input styles and primary button states', () {
+    final appTheme = AppTheme.light;
+    final highContrastTheme = AppTheme.highContrastLight;
+
+    expect(appTheme.scaffoldBackgroundColor, Colors.white);
+    expect(appTheme.appBarTheme.backgroundColor, Colors.white);
+    expect(highContrastTheme.filledButtonTheme, appTheme.filledButtonTheme);
+    final style = appTheme.filledButtonTheme.style!;
+    expect(style.backgroundColor!.resolve({}), const Color(0xFF008CFF));
+    expect(
+      style.backgroundColor!.resolve({WidgetState.disabled}),
+      const Color(0xFFA8D8FF),
+    );
+    expect(appTheme.inputDecorationTheme.fillColor, const Color(0xFFF5F6FA));
+    expect(
+      highContrastTheme.inputDecorationTheme.enabledBorder?.borderSide.color,
+      highContrastTheme.colorScheme.onSurface,
+    );
+  });
+
   test(
-    'cloud calls carry the device snapshot or account path respectively',
+    'network bridge sends minimal device target or account path respectively',
     () async {
-      const channel = MethodChannel('cudy.network');
+      const channel = MethodChannel('com.cudy.cloud/network');
       final calls = <MethodCall>[];
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -29,22 +51,44 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       final fields = {
+        'device_id': 'local-id',
         'device_mode': 1,
         'device_model': 'test',
+        'device_name': 'Living Room',
+        'device_mac': '00:11:22:33:44:55',
         'device_cloud_id': 'cloud',
         'device_msg_though_by_sys': true,
       };
       final device = DevicePageParams.fromRouteArguments({'device': fields})!;
       expect(
         await NetworkBridge.deviceRequest(
-          device: device,
+          device: DeviceRequestTarget.fromPageParams(device),
           method: 'system.info',
         ),
         [1],
       );
       expect(calls.first.arguments, {
-        'device': fields,
+        'device': {
+          'device_id': 'local-id',
+          'device_cloud_id': 'cloud',
+          'device_mode': 1,
+          'device_msg_though_by_sys': true,
+        },
         'method': 'system.info',
+      });
+      expect(
+        await NetworkBridge.deviceRequest(
+          device: const DeviceRequestTarget(
+            deviceId: 'local-only',
+            deviceMode: 0,
+          ),
+          method: 'mesh.get_clients',
+        ),
+        [1],
+      );
+      expect(calls[1].arguments, {
+        'device': {'device_id': 'local-only', 'device_mode': 0},
+        'method': 'mesh.get_clients',
       });
       expect(await NetworkBridge.cloudRequest(path: 'device/list', body: {}), [
         1,
@@ -56,7 +100,7 @@ void main() {
   testWidgets('Device API page runs the entered method without params', (
     tester,
   ) async {
-    const channel = MethodChannel('cudy.network');
+    const channel = MethodChannel('com.cudy.cloud/network');
     final arguments = <Map<Object?, Object?>>[];
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -66,6 +110,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light,
         home: DevicePageScope(
           device: DevicePageParams.fromRouteArguments({
             'device': {'device_id': 'test', 'device_mode': 0},
@@ -77,6 +122,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(arguments.single['method'], 'mesh.get_clients');
     final methodField = find.byType(TextField);
+    expect(
+      tester
+          .widget<InputDecorator>(find.byType(InputDecorator))
+          .decoration
+          .fillColor,
+      AppTheme.light.inputDecorationTheme.fillColor,
+    );
     final runButton = find.widgetWithText(FilledButton, 'Run');
     await tester.enterText(methodField, '  ');
     await tester.pump();
@@ -108,10 +160,10 @@ void main() {
     expect(find.text('Open Unknown Flutter Page'), findsOneWidget);
   });
 
-  testWidgets('route ready is sent once per route, with canonical names', (
+  testWidgets('startup is empty and route ready uses canonical names', (
     tester,
   ) async {
-    const channel = MethodChannel('com.example.flutter_module/native_bridge');
+    const channel = MethodChannel('com.cudy.cloud/native_bridge');
     final ready = <Object?>[];
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -124,7 +176,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         navigatorKey: navigator,
-        home: const Scaffold(),
+        initialRoute: AppRoutes.root,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         onGenerateRoute: (settings) =>
@@ -132,10 +184,12 @@ void main() {
       ),
     );
 
-    unawaited(navigator.currentState!.pushNamed<void>('portInfo'));
+    expect(find.byType(Scaffold), findsNothing);
+    expect(ready, isEmpty);
+    unawaited(navigator.currentState!.pushNamed<void>(AppRoutes.flutterDemo));
     await tester.pumpAndSettle();
     expect(ready, [AppRoutes.flutterDemo]);
-    unawaited(navigator.currentState!.pushNamed<void>('portSettings'));
+    unawaited(navigator.currentState!.pushNamed<void>(AppRoutes.deviceApiTest));
     await tester.pumpAndSettle();
     expect(ready, [AppRoutes.flutterDemo, AppRoutes.deviceApiTest]);
     await tester.tap(find.byTooltip('Back'));
@@ -150,7 +204,7 @@ void main() {
     navigator.currentState!.pop();
     navigator.currentState!.pop();
     await tester.pumpAndSettle();
-    unawaited(navigator.currentState!.pushNamed<void>('portInfo'));
+    unawaited(navigator.currentState!.pushNamed<void>(AppRoutes.flutterDemo));
     await tester.pumpAndSettle();
     expect(ready, [
       AppRoutes.flutterDemo,
@@ -164,15 +218,41 @@ void main() {
     expect(ready, hasLength(4));
   });
 
+  test('native route detection requires the native/ prefix', () {
+    expect(AppNavigator.isNativeRoute(NativeRoutes.test), isTrue);
+    expect(AppNavigator.isNativeRoute(NativeRoutes.deviceDetail), isTrue);
+    expect(AppNavigator.isNativeRoute('nativeDetail'), isFalse);
+    expect(AppNavigator.isNativeRoute('native'), isFalse);
+    expect(AppNavigator.isNativeRoute(null), isFalse);
+
+    expect(
+      AppRouter.routeFactory(
+        const RouteSettings(name: NativeRoutes.deviceDetail),
+        false,
+        null,
+      ),
+      isNull,
+    );
+    expect(
+      AppRouter.routeFactory(
+        const RouteSettings(name: 'nativeDetail'),
+        false,
+        null,
+      ),
+      isNotNull,
+    );
+  });
+
   testWidgets('feedback form enables submit and resets after submission', (
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
+        theme: AppTheme.light,
         locale: Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: FeedbackPage(),
+        home: const FeedbackPage(),
       ),
     );
     final strings = AppLocalizations.of(
@@ -180,6 +260,14 @@ void main() {
     )!;
     final submit = find.widgetWithText(FilledButton, strings.feedbackSubmit);
     final feedback = find.byType(TextField).first;
+    for (final input in tester.widgetList<InputDecorator>(
+      find.byType(InputDecorator),
+    )) {
+      expect(
+        input.decoration.fillColor,
+        AppTheme.light.inputDecorationTheme.fillColor,
+      );
+    }
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.tap(find.widgetWithText(OutlinedButton, '3'));
     await tester.enterText(feedback, '  ');

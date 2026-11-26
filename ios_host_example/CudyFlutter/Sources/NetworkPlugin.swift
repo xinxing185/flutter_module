@@ -9,7 +9,7 @@ final class NetworkPlugin {
     private var uptime = 0
 
     func register(on messenger: FlutterBinaryMessenger) {
-        let channel = FlutterMethodChannel(name: "cudy.network", binaryMessenger: messenger)
+        let channel = FlutterMethodChannel(name: "com.cudy.cloud/network", binaryMessenger: messenger)
         channel.setMethodCallHandler { [self] call, reply in
             let args = call.arguments as? [String: Any]
             let payload: Any

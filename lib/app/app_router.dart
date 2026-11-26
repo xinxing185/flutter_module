@@ -5,6 +5,7 @@ import 'package:flutter_boost/flutter_boost.dart';
 
 import '../bridge/native_bridge.dart';
 import '../common/pages/unknown_route_page.dart';
+import '../core/app_navigator.dart';
 import '../core/device_page_params.dart';
 import '../core/device_page_scope.dart';
 import '../features/feedback/feedback_page.dart';
@@ -29,10 +30,8 @@ class AppRouter {
 
   static final Map<String, FlutterBoostRouteFactory> _routerMap = {
     AppRoutes.root: (settings, isContainerPage, uniqueId) {
-      return _materialRoute(
-        settings,
-        (_) => UnknownRoutePage(routeName: settings.name ?? ''),
-      );
+      // FlutterBoost 启动时需要一个容器，业务路由由宿主打开。
+      return _materialRoute(settings, (_) => const SizedBox.shrink());
     },
     AppRoutes.unknown: (settings, isContainerPage, uniqueId) {
       return _materialRoute(
@@ -69,15 +68,9 @@ class AppRouter {
     bool isContainerPage,
     String? uniqueId,
   ) {
-    // 旧版 Android 和 iOS 宿主仍可使用原来的路由名。
-    final routeName = switch (settings.name) {
-      'portInfo' => AppRoutes.flutterDemo,
-      'portSettings' => AppRoutes.deviceApiTest,
-      final name => name,
-    };
-    final FlutterBoostRouteFactory? routeFactory = _routerMap[routeName];
+    final FlutterBoostRouteFactory? routeFactory = _routerMap[settings.name];
     if (routeFactory == null) {
-      if (_isNativeRoute(settings.name)) {
+      if (AppNavigator.isNativeRoute(settings.name)) {
         return null;
       }
 
@@ -88,10 +81,6 @@ class AppRouter {
       );
     }
     return routeFactory(settings, isContainerPage, uniqueId);
-  }
-
-  static bool _isNativeRoute(String? routeName) {
-    return routeName?.startsWith('native') ?? false;
   }
 
   static Map<String, dynamic> _argumentsAsMap(Object? arguments) {
