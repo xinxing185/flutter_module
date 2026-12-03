@@ -10,7 +10,9 @@ import 'package:flutter_module/core/device_page_params.dart';
 import 'package:flutter_module/core/device_page_scope.dart';
 import 'package:flutter_module/features/demo/device_api_test_page.dart';
 import 'package:flutter_module/features/demo/flutter_demo_page.dart';
+import 'package:flutter_module/features/feedback/feedback_api.dart';
 import 'package:flutter_module/features/feedback/feedback_controller.dart';
+import 'package:flutter_module/features/feedback/feedback_history_page.dart';
 import 'package:flutter_module/features/feedback/feedback_page.dart';
 import 'package:flutter_module/l10n/generated/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -252,14 +254,19 @@ void main() {
         locale: Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const FeedbackPage(),
+        home: FeedbackPage(api: _FeedbackTestApi()),
       ),
     );
     final strings = AppLocalizations.of(
       tester.element(find.byType(FeedbackPage)),
     )!;
     final submit = find.widgetWithText(FilledButton, strings.feedbackSubmit);
-    final feedback = find.byType(TextField).first;
+    final feedback = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == strings.feedbackHint,
+    );
+    final feedbackInput = tester.widget<TextField>(feedback).controller!;
     for (final input in tester.widgetList<InputDecorator>(
       find.byType(InputDecorator),
     )) {
@@ -275,24 +282,94 @@ void main() {
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.enterText(feedback, 'Example feedback');
     await tester.pump();
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    final email = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == strings.feedbackContactHint,
+    );
+    await tester.scrollUntilVisible(
+      email,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(email, 'invalid-email');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    await tester.enterText(email, 'user@example.com');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
     await tester.tap(submit);
     await tester.pump();
-    expect(tester.widget<TextField>(feedback).controller!.text, isEmpty);
+    expect(feedbackInput.text, isEmpty);
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-    expect(find.text(strings.feedbackSubmitted), findsOneWidget);
+    expect(find.text(strings.feedbackReceipt('FB-0001')), findsOneWidget);
   });
 
-  test('feedback restores, deduplicates and resets attachments', () async {
+  testWidgets('refresh loads replies for an already expanded feedback', (
+    tester,
+  ) async {
+    final api = _FeedbackHistoryTestApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: FeedbackHistoryPage(api: api),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('FB-0001'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.textContaining('Customer-visible test reply'), findsNothing);
+
+    api.processed = true;
+    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Processed'), findsOneWidget);
+    expect(find.textContaining('Customer-visible test reply'), findsOneWidget);
+    expect(api.detailRequests, 2);
+
+    api.processed = false;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Pending'), findsOneWidget);
+    expect(api.detailRequests, 3);
+  });
+
+  test('feedback server accepts private IPv4 and an explicit port', () {
+    expect(
+      FeedbackApi.parseServerAddress('192.168.1.23')?.authority,
+      '192.168.1.23:8876',
+    );
+    expect(
+      FeedbackApi.parseServerAddress('172.16.1.23:8000')?.authority,
+      '172.16.1.23:8000',
+    );
+    for (final address in [
+      '127.0.0.1',
+      '8.8.8.8',
+      '10.1.1.999',
+      '192.168.1.23:0',
+      '192.168.1.23/path',
+    ]) {
+      expect(FeedbackApi.parseServerAddress(address), isNull);
+    }
+  });
+
+  test('feedback restores and deduplicates attachments', () async {
     final picker = _FeedbackPicker();
     final controller = FeedbackController(picker: picker);
     addTearDown(controller.dispose);
     final recovered = Completer<LostDataResponse>();
     picker.recover = () => recovered.future;
-    picker.pick = () async => [XFile('video.mp4'), XFile('photo.jpg')];
+    picker.pick = () async => [XFile('other.png'), XFile('photo.jpg')];
     controller.selectRating(4);
     final restore = controller.restoreAttachments();
     expect(controller.loadingMedia, isTrue);
-    expect(controller.canSubmit('Feedback'), isFalse);
+    expect(controller.canSubmit('Feedback', 'user@example.com'), isFalse);
     await controller.pickAttachments();
     expect(picker.pickCalls, 0);
     recovered.complete(LostDataResponse(files: [XFile('photo.jpg')]));
@@ -300,17 +377,15 @@ void main() {
     expect(await controller.pickAttachments(), isNull);
     expect(controller.attachments.map((file) => file.path), [
       'photo.jpg',
-      'video.mp4',
+      'other.png',
     ]);
     picker.pick = () async => [];
     await controller.pickAttachments();
     expect(controller.attachments, hasLength(2));
     controller.removeAttachment(controller.attachments.last);
     expect(controller.attachments, hasLength(1));
-    expect(controller.submit('   '), isFalse);
-    expect(controller.submit('Feedback'), isTrue);
-    expect(controller.attachments, isEmpty);
-    expect(controller.rating, isNull);
+    expect(controller.canSubmit('   ', 'user@example.com'), isFalse);
+    expect(controller.canSubmit('Feedback', 'user@example.com'), isTrue);
   });
 
   test(
@@ -342,6 +417,51 @@ void main() {
   );
 }
 
+class _FeedbackTestApi implements FeedbackApi {
+  @override
+  String get serverAddress => '192.168.1.23:8876';
+
+  @override
+  Future<FeedbackReceipt> submit(Map<String, Object?> form) async {
+    expect(form['email'], 'user@example.com');
+    expect(form['message'], 'Example feedback');
+    return (
+      id: 'feedback-test',
+      ticketNo: 'FB-0001',
+      createdAt: DateTime.utc(2026, 11, 26),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FeedbackHistoryTestApi implements FeedbackApi {
+  bool processed = false;
+  int detailRequests = 0;
+
+  @override
+  Future<List<FeedbackReceipt>> list() async => [
+    (id: 'feedback-test', ticketNo: 'FB-0001', createdAt: DateTime.utc(2026)),
+  ];
+
+  @override
+  Future<FeedbackDetail> detail(String id) async {
+    detailRequests++;
+    return (
+      message: 'Example feedback',
+      processed: processed,
+      replies: [
+        if (processed)
+          (body: 'Customer-visible test reply', sentAt: DateTime.utc(2026)),
+      ],
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FeedbackPicker extends ImagePicker {
   late Future<LostDataResponse> Function() recover;
   late Future<List<XFile>> Function() pick;
@@ -351,7 +471,7 @@ class _FeedbackPicker extends ImagePicker {
   Future<LostDataResponse> retrieveLostData() => recover();
 
   @override
-  Future<List<XFile>> pickMultipleMedia({
+  Future<List<XFile>> pickMultiImage({
     double? maxWidth,
     double? maxHeight,
     int? imageQuality,

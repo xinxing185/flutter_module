@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_boost/flutter_boost.dart';
 
@@ -9,6 +10,8 @@ import '../core/app_navigator.dart';
 import '../core/device_page_params.dart';
 import '../core/device_page_scope.dart';
 import '../features/feedback/feedback_page.dart';
+import '../features/feedback/feedback_api.dart';
+import '../features/feedback/feedback_history_page.dart';
 import '../features/demo/flutter_demo_page.dart';
 import '../features/demo/device_api_test_page.dart';
 
@@ -16,6 +19,7 @@ class AppRoutes {
   static const String root = '/';
   static const String unknown = 'unknown';
   static const String feedback = 'feedback';
+  static const String feedbackHistory = 'feedbackHistory';
   static const String flutterDemo = 'flutterDemo';
   static const String deviceApiTest = 'deviceApiTest';
 }
@@ -42,9 +46,25 @@ class AppRouter {
     AppRoutes.feedback: (settings, isContainerPage, uniqueId) {
       return _materialRoute(
         settings,
-        (_) => const FeedbackPage(),
+        (_) => FeedbackPage(
+          api: kDebugMode
+              ? FeedbackApi.fromArguments(settings.arguments)
+              : null,
+        ),
         readyRoute: AppRoutes.feedback,
       );
+    },
+    AppRoutes.feedbackHistory: (settings, isContainerPage, uniqueId) {
+      final api = kDebugMode
+          ? FeedbackApi.fromArguments(settings.arguments)
+          : null;
+      if (api == null) {
+        return _materialRoute(
+          settings,
+          (_) => const UnknownRoutePage(routeName: AppRoutes.feedbackHistory),
+        );
+      }
+      return _materialRoute(settings, (_) => FeedbackHistoryPage(api: api));
     },
     AppRoutes.flutterDemo: (settings, isContainerPage, uniqueId) {
       final Map<String, dynamic> params = _argumentsAsMap(settings.arguments);
